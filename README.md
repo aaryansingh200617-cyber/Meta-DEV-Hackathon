@@ -198,7 +198,7 @@ Meta-DEV-Hackathon/
 ├── docker-compose.yml          # Root Docker Compose orchestration
 ├── .gitignore                  # Global gitignore (protects secrets & node_modules)
 ├── README.md                   # Complete documentation & guide
-└── HerWay Beacon/              # Application Root
+└── herway-beacon/              # Application Root
     ├── Dockerfile              # Multi-stage production container build
     ├── docker-compose.yml      # Local Docker Compose configuration
     ├── .dockerignore           # Prevents secrets/build artifacts in Docker
@@ -270,7 +270,7 @@ docker compose up -d
 ```bash
 # 1. Clone the repository
 git clone https://github.com/aaryansingh200617-cyber/Meta-DEV-Hackathon.git
-cd Meta-DEV-Hackathon/"HerWay Beacon"
+cd Meta-DEV-Hackathon/herway-beacon
 
 # 2. Install dependencies
 npm install
@@ -293,10 +293,10 @@ npm start
 
 The application runs **100% out-of-the-box in Demo Mode without requiring any external API keys**.
 
-To connect live production services, copy `.env.example` to `.env` inside `HerWay Beacon/` and fill in the desired keys:
+To connect live production services, copy `.env.example` to `.env` inside `herway-beacon/` and fill in the desired keys:
 
 ```bash
-cp "HerWay Beacon/.env.example" "HerWay Beacon/.env"
+cp herway-beacon/.env.example herway-beacon/.env
 ```
 
 | Variable | Description | Default / Fallback |

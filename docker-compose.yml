@@ -1,7 +1,7 @@
 services:
   app:
     build:
-      context: ./HerWay Beacon
+      context: ./herway-beacon
       dockerfile: Dockerfile
     container_name: herway-beacon
     restart: unless-stopped
@@ -12,7 +12,7 @@ services:
       - PORT=3000
       - HOSTNAME=0.0.0.0
     env_file:
-      - path: ./HerWay Beacon/.env
+      - path: ./herway-beacon/.env
         required: false
     volumes:
       - app-data:/app/.data
