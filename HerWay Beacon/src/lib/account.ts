@@ -1,5 +1,5 @@
 import { db } from './store';
-import { deleteAuthUser } from './auth';
+import { deleteAuthUser, invalidateUserCache } from './auth';
 import { decryptField } from './crypto';
 import { deleteJourneyData } from './engine';
 import type { Contact } from './types';
@@ -19,6 +19,7 @@ export async function deleteAccountData(userId: string) {
     await store.deleteWhere(t, { userId } as never);
   }
   await store.delete('users', userId);
+  invalidateUserCache(userId);
   await deleteAuthUser(userId).catch(() => undefined);
 }
 

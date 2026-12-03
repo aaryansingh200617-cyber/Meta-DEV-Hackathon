@@ -10,8 +10,16 @@ import type { Contact } from '@/lib/types';
 
 export const GET = route(async () => {
   const user = await requireUser();
-  const contacts = (await db().find('contacts', { userId: user.id }, { orderBy: 'tier' }));
-  const out = await Promise.all(contacts.map(async (c) => presentContact(c, (await db().find('push_subscriptions', { contactId: c.id })).length)));
+  const contacts = await db().find('contacts', { userId: user.id }, { orderBy: 'tier' });
+  const counts = new Map<string, number>();
+  if (contacts.length > 0) {
+    const contactIds = new Set(contacts.map((c) => c.id));
+    const subs = await db().find('push_subscriptions');
+    for (const s of subs) {
+      if (contactIds.has(s.contactId)) counts.set(s.contactId, (counts.get(s.contactId) ?? 0) + 1);
+    }
+  }
+  const out = contacts.map((c) => presentContact(c, counts.get(c.id) ?? 0));
   return { contacts: out };
 });
 

@@ -7,6 +7,7 @@ import { Input, Label } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { ToggleRow } from '@/components/ui/switch';
 import { RelayTracker } from '@/components/relay-tracker';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/toast';
 import { api, errMsg, post } from '@/lib/client/api';
 import { usePoll } from '@/hooks/use-poll';
@@ -87,7 +88,7 @@ export function RelayDialog({ open, onOpenChange, journeyActive, emergencyNumber
 
             <div>
               <p className="eyebrow mb-2">Who can be notified</p>
-              {contacts.loading ? <p className="text-sm text-muted-foreground">Loading contacts…</p> : eligible.length === 0 ? (
+              {contacts.loading ? <Skeleton className="h-9 w-full" /> : eligible.length === 0 ? (
                 <p className="rounded-xl bg-warning-soft p-3 text-sm text-warning">No contact has accepted an invitation yet, so nobody can be notified. Call {emergencyNumber} or someone nearby.</p>
               ) : (
                 <ul className="flex flex-wrap gap-2">{eligible.map((c) => <li key={c.id}><Badge variant="outline">Circle {c.tier} · {c.name}</Badge></li>)}</ul>
@@ -99,7 +100,7 @@ export function RelayDialog({ open, onOpenChange, journeyActive, emergencyNumber
           </>
         ) : detail ? (
           <RelayTracker relay={detail} emergencyNumber={emergencyNumber} onResolve={resolve} resolving={resolving} />
-        ) : <p className="text-sm text-muted-foreground">Loading status…</p>}
+        ) : <div className="space-y-3 py-2" aria-busy="true"><Skeleton className="h-12 w-full" /><Skeleton className="h-24 w-full" /></div>}
       </DialogContent>
     </Dialog>
   );

@@ -28,7 +28,7 @@ export const env = {
   get vapidSubject() { return process.env.VAPID_SUBJECT || 'mailto:admin@example.com'; },
   get cronSecret() { return process.env.CRON_SECRET || ''; },
   get tickMs() { return Number(process.env.TICK_INTERVAL_MS || 5000); },
-  get dataDir() { return process.env.SJ_DATA_DIR || '.data'; },
+  get dataDir() { return process.env.SJ_DATA_DIR || (process.env.VERCEL ? '/tmp/.herway-data' : '.data'); },
   get mongoUri() { return process.env.MONGODB_URI || ''; },
   get mongoDb() { return process.env.MONGODB_DB || 'HerWayBeacon'; },
   get googleClientId() { return process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || ''; },

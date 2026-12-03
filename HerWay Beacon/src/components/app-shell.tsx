@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { RelayDialog } from '@/components/relay-dialog';
+import { PageSkeleton } from '@/components/common';
 import { api, post } from '@/lib/client/api';
 import { usePoll, useNow } from '@/hooks/use-poll';
 import type { JourneyView } from '@/lib/client/types';
@@ -36,7 +37,39 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   const view = active.data?.view ?? null;
   const [help, setHelp] = React.useState(false);
   const [more, setMore] = React.useState(false);
-  const isActive = (n: (typeof NAV)[number]) => (n.exact ? path === n.href : path.startsWith(n.href));
+  const [navigatingTo, setNavigatingTo] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setNavigatingTo(null);
+  }, [path]);
+
+  React.useEffect(() => {
+    for (const n of NAV) router.prefetch(n.href);
+  }, [router]);
+
+  React.useEffect(() => {
+    if (!navigatingTo) return;
+    const t = setTimeout(() => setNavigatingTo(null), 10_000);
+    return () => clearTimeout(t);
+  }, [navigatingTo]);
+
+  const startNav = React.useCallback((href: string) => {
+    const clean = href.split('?')[0]?.split('#')[0] ?? href;
+    if (clean !== path) setNavigatingTo(clean);
+  }, [path]);
+
+  const onMainClickCapture = React.useCallback((e: React.MouseEvent<HTMLElement>) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    const a = (e.target as HTMLElement | null)?.closest?.('a[href]');
+    if (!a) return;
+    const href = a.getAttribute('href');
+    if (href && href.startsWith('/app') && a.getAttribute('target') !== '_blank') {
+      startNav(href);
+    }
+  }, [startNav]);
+
+  const activePath = navigatingTo ?? path;
+  const isActive = (n: (typeof NAV)[number]) => (n.exact ? activePath === n.href : activePath.startsWith(n.href));
   const openRelay = view?.relays.find((r) => r.status === 'open' || r.status === 'acknowledged' || r.status === 'unanswered')?.id ?? null;
 
   async function signOut() { await post('/api/auth/logout'); router.push('/'); router.refresh(); }
@@ -54,10 +87,10 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       <div className="min-h-dvh">
         {/* Desktop sidebar - fixed, never scrolls with the page */}
         <aside className="fixed inset-y-0 left-0 z-30 hidden h-dvh w-64 flex-col border-r bg-surface p-4 lg:flex overflow-y-auto">
-          <Link href="/app" className="mb-6 px-2 pt-2" aria-label="HerWay Beacon home"><Wordmark /></Link>
+          <Link href="/app" onClick={() => startNav('/app')} className="mb-6 px-2 pt-2" aria-label="HerWay Beacon home"><Wordmark /></Link>
           <nav className="flex-1 space-y-1" aria-label="Main">
             {NAV.map((n) => (
-              <Link key={n.href} href={n.href} aria-current={isActive(n) ? 'page' : undefined} className={cn('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', isActive(n) && 'bg-background text-foreground shadow-card')}>
+              <Link key={n.href} href={n.href} onClick={() => startNav(n.href)} aria-current={isActive(n) ? 'page' : undefined} className={cn('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', isActive(n) && 'bg-background text-foreground shadow-card')}>
                 <n.icon className={cn('h-[18px] w-[18px]', isActive(n) && 'text-primary')} aria-hidden />{n.label}
                 {n.href === '/app/journey' && view && <span className="pulse-dot ml-auto h-2 w-2 rounded-full bg-primary" aria-label="Journey active" />}
               </Link>
@@ -76,11 +109,13 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         <div className="min-w-0 w-full max-w-full overflow-x-hidden lg:pl-64">
           {/* Mobile top bar */}
           <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/95 px-3 sm:px-4 backdrop-blur lg:hidden">
-            <Link href="/app" aria-label="Home" className="min-w-0"><Wordmark /></Link>
+            <Link href="/app" onClick={() => startNav('/app')} aria-label="Home" className="min-w-0"><Wordmark /></Link>
             {user.demo && <Badge variant="simulated" className="shrink-0 text-[10px] sm:text-xs">Demo</Badge>}
           </header>
-          {view && path !== '/app/journey' && <JourneyBanner view={view} />}
-          <main id="main" className="page w-full max-w-full min-w-0 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-28 lg:py-8 lg:pb-10">{children}</main>
+          {view && activePath !== '/app/journey' && <JourneyBanner view={view} onNavigate={() => startNav('/app/journey')} />}
+          <main id="main" onClickCapture={onMainClickCapture} className="page w-full max-w-full min-w-0 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-28 lg:py-8 lg:pb-10">
+            {navigatingTo && navigatingTo !== path ? <PageSkeleton /> : children}
+          </main>
         </div>
 
         {/* Floating help while a journey is active */}
@@ -92,14 +127,14 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         <RelayDialog open={help} onOpenChange={setHelp} journeyActive={!!view} emergencyNumber={user.emergencyNumber} existingRelayId={openRelay} />
 
         {/* Mobile tab bar */}
-        <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pt-1 backdrop-blur lg:hidden" aria-label="Main">
+        <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden" aria-label="Main">
           {NAV.filter((n) => TABS.includes(n.href)).map((n) => (
-            <Link key={n.href} href={n.href} aria-current={isActive(n) ? 'page' : undefined} className={cn('relative flex flex-col items-center gap-0.5 rounded-lg py-1 text-[10px] sm:text-[11px] font-medium text-muted-foreground transition-colors', isActive(n) && 'text-primary')}>
-              <n.icon className="h-4.5 w-4.5 sm:h-5 sm:w-5" aria-hidden />{n.label.split(' ')[0]}
+            <Link key={n.href} href={n.href} onClick={() => startNav(n.href)} aria-current={isActive(n) ? 'page' : undefined} className={cn('relative flex flex-col items-center gap-0.5 rounded-lg py-1 text-[10px] sm:text-[11px] font-medium text-muted-foreground transition-colors', isActive(n) && 'text-primary')}>
+              <n.icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" aria-hidden />{n.label.split(' ')[0]}
               {n.href === '/app/journey' && view && <span className="absolute right-[28%] sm:right-[32%] top-1 h-2 w-2 rounded-full bg-primary" />}
             </Link>
           ))}
-          <button onClick={() => setMore(true)} className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1 text-[10px] sm:text-[11px] font-medium text-muted-foreground transition-colors', !TABS.includes(path) && !isActive(NAV[0]!) && 'text-primary')}>
+          <button onClick={() => setMore(true)} className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1 text-[10px] sm:text-[11px] font-medium text-muted-foreground transition-colors', !TABS.includes(activePath) && !isActive(NAV[0]!) && 'text-primary')}>
             <MoreHorizontal className="h-4.5 w-4.5 sm:h-5 sm:w-5" aria-hidden />More
           </button>
         </nav>
@@ -107,7 +142,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           <DialogContent title="More">
             <div className="space-y-1">
               {NAV.filter((n) => !TABS.includes(n.href)).map((n) => (
-                <Link key={n.href} href={n.href} onClick={() => setMore(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium hover:bg-muted"><n.icon className="h-5 w-5 text-primary" aria-hidden />{n.label}</Link>
+                <Link key={n.href} href={n.href} onClick={() => { setMore(false); startNav(n.href); }} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium hover:bg-muted"><n.icon className="h-5 w-5 text-primary" aria-hidden />{n.label}</Link>
               ))}
               <button onClick={signOut} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium hover:bg-muted"><LogOut className="h-5 w-5 text-muted-foreground" aria-hidden />Sign out</button>
             </div>
@@ -118,12 +153,12 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   );
 }
 
-function JourneyBanner({ view }: { view: JourneyView }) {
+function JourneyBanner({ view, onNavigate }: { view: JourneyView; onNavigate?: () => void }) {
   const now = useNow();
   const j = view.journey;
   const left = Math.round((new Date(j.expectedArrivalAt).getTime() - now) / 1000);
   return (
-    <Link href="/app/journey" className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b bg-primary-soft px-3 sm:px-6 py-2 sm:py-2.5 text-xs sm:text-sm">
+    <Link href="/app/journey" onClick={onNavigate} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b bg-primary-soft px-3 sm:px-6 py-2 sm:py-2.5 text-xs sm:text-sm">
       <span className="pulse-dot h-2 w-2 rounded-full bg-primary" aria-hidden />
       <span className="font-medium text-primary">Journey in progress</span>
       <span className="truncate text-foreground/80">{j.origin.name} → {j.destination.name}</span>

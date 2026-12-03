@@ -9,6 +9,7 @@ export interface Store {
   get<K extends TableName>(table: K, id: string): Promise<TableMap[K] | null>;
   find<K extends TableName>(table: K, where?: Where<TableMap[K]>, opts?: FindOptions): Promise<TableMap[K][]>;
   insert<K extends TableName>(table: K, row: TableMap[K]): Promise<TableMap[K]>;
+  insertMany?<K extends TableName>(table: K, rows: TableMap[K][]): Promise<TableMap[K][]>;
   update<K extends TableName>(table: K, id: string, patch: Partial<TableMap[K]>): Promise<TableMap[K] | null>;
   delete<K extends TableName>(table: K, id: string): Promise<void>;
   deleteWhere<K extends TableName>(table: K, where: Where<TableMap[K]>): Promise<number>;

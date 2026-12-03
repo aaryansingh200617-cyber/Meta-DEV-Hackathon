@@ -7,8 +7,17 @@ import { FileStore } from './file';
 const g = globalThis as unknown as {
   _mongoClientPromise?: Promise<MongoClient>;
   _mongoIndexesEnsured?: boolean;
-  _mongoFailed?: boolean;
+  _mongoFailedUntil?: number;
 };
+
+function isMongoDown(): boolean {
+  return Boolean(g._mongoFailedUntil && Date.now() < g._mongoFailedUntil);
+}
+
+function markMongoFailed() {
+  g._mongoFailedUntil = Date.now() + 30_000;
+  g._mongoClientPromise = undefined;
+}
 
 function getClientPromise(): Promise<MongoClient> {
   if (!g._mongoClientPromise) {
@@ -20,7 +29,7 @@ function getClientPromise(): Promise<MongoClient> {
       serverSelectionTimeoutMS: 3000,
     });
     g._mongoClientPromise = client.connect().catch((err) => {
-      g._mongoFailed = true;
+      markMongoFailed();
       console.warn('[store] MongoDB connection timed out or unreachable, using local file store:', err.message);
       throw err;
     });
@@ -29,8 +38,8 @@ function getClientPromise(): Promise<MongoClient> {
 }
 
 export async function getMongoDb(): Promise<Db> {
-  if (g._mongoFailed) {
-    throw new Error('MongoDB marked as failed');
+  if (isMongoDown()) {
+    throw new Error('MongoDB temporarily unavailable');
   }
   const client = await getClientPromise();
   const db = client.db(env.mongoDb);
@@ -44,6 +53,12 @@ export async function getMongoDb(): Promise<Db> {
       db.collection('events').createIndex({ journeyId: 1 }).catch(() => {}),
       db.collection('locations').createIndex({ journeyId: 1 }).catch(() => {}),
       db.collection('grants').createIndex({ journeyId: 1 }).catch(() => {}),
+      db.collection('grants').createIndex({ revokedAt: 1 }).catch(() => {}),
+      db.collection('checkins').createIndex({ journeyId: 1 }).catch(() => {}),
+      db.collection('relays').createIndex({ journeyId: 1 }).catch(() => {}),
+      db.collection('relays').createIndex({ status: 1 }).catch(() => {}),
+      db.collection('push_subscriptions').createIndex({ userId: 1 }).catch(() => {}),
+      db.collection('push_subscriptions').createIndex({ contactId: 1 }).catch(() => {}),
     ]).catch(() => {});
   }
   return db;
@@ -83,19 +98,19 @@ export class MongoStore implements Store {
   }
 
   async get<K extends TableName>(table: K, id: string): Promise<TableMap[K] | null> {
-    if (g._mongoFailed) return this.fileFallback.get(table, id);
+    if (isMongoDown()) return this.fileFallback.get(table, id);
     try {
       const col = await this.col(table);
       const doc = await col.findOne({ $or: [{ _id: id as never }, { id }] });
       return doc ? cleanDoc<TableMap[K]>(doc) : null;
     } catch {
-      g._mongoFailed = true;
+      markMongoFailed();
       return this.fileFallback.get(table, id);
     }
   }
 
   async find<K extends TableName>(table: K, where?: Where<TableMap[K]>, opts: FindOptions = {}): Promise<TableMap[K][]> {
-    if (g._mongoFailed) return this.fileFallback.find(table, where, opts);
+    if (isMongoDown()) return this.fileFallback.find(table, where, opts);
     try {
       const col = await this.col(table);
       const q = toMongoWhere(where as Record<string, unknown>);
@@ -112,13 +127,13 @@ export class MongoStore implements Store {
       const docs = await cursor.toArray();
       return docs.map((d) => cleanDoc<TableMap[K]>(d)!).filter(Boolean);
     } catch {
-      g._mongoFailed = true;
+      markMongoFailed();
       return this.fileFallback.find(table, where, opts);
     }
   }
 
   async insert<K extends TableName>(table: K, row: TableMap[K]): Promise<TableMap[K]> {
-    if (g._mongoFailed) return this.fileFallback.insert(table, row);
+    if (isMongoDown()) return this.fileFallback.insert(table, row);
     try {
       const col = await this.col(table);
       const id = (row as { id: string }).id;
@@ -126,13 +141,27 @@ export class MongoStore implements Store {
       await col.replaceOne({ _id: id as never }, doc as never, { upsert: true });
       return row;
     } catch {
-      g._mongoFailed = true;
+      markMongoFailed();
       return this.fileFallback.insert(table, row);
     }
   }
 
+  async insertMany<K extends TableName>(table: K, rows: TableMap[K][]): Promise<TableMap[K][]> {
+    if (!rows.length) return rows;
+    if (isMongoDown()) return Promise.all(rows.map((r) => this.fileFallback.insert(table, r)));
+    try {
+      const col = await this.col(table);
+      const docs = rows.map((row) => ({ _id: (row as { id: string }).id as never, ...row }));
+      await col.insertMany(docs as never[], { ordered: false });
+      return rows;
+    } catch {
+      markMongoFailed();
+      return Promise.all(rows.map((r) => this.fileFallback.insert(table, r)));
+    }
+  }
+
   async update<K extends TableName>(table: K, id: string, patch: Partial<TableMap[K]>): Promise<TableMap[K] | null> {
-    if (g._mongoFailed) return this.fileFallback.update(table, id, patch);
+    if (isMongoDown()) return this.fileFallback.update(table, id, patch);
     try {
       const col = await this.col(table);
       const { id: _ignoreId, ...rest } = patch as { id?: string; [k: string]: unknown };
@@ -142,31 +171,31 @@ export class MongoStore implements Store {
       );
       return this.get(table, id);
     } catch {
-      g._mongoFailed = true;
+      markMongoFailed();
       return this.fileFallback.update(table, id, patch);
     }
   }
 
   async delete<K extends TableName>(table: K, id: string): Promise<void> {
-    if (g._mongoFailed) return this.fileFallback.delete(table, id);
+    if (isMongoDown()) return this.fileFallback.delete(table, id);
     try {
       const col = await this.col(table);
       await col.deleteOne({ $or: [{ _id: id as never }, { id }] } as never);
     } catch {
-      g._mongoFailed = true;
+      markMongoFailed();
       return this.fileFallback.delete(table, id);
     }
   }
 
   async deleteWhere<K extends TableName>(table: K, where: Where<TableMap[K]>): Promise<number> {
-    if (g._mongoFailed) return this.fileFallback.deleteWhere(table, where);
+    if (isMongoDown()) return this.fileFallback.deleteWhere(table, where);
     try {
       const col = await this.col(table);
       const q = toMongoWhere(where as Record<string, unknown>);
       const res = await col.deleteMany(q as never);
       return res.deletedCount || 0;
     } catch {
-      g._mongoFailed = true;
+      markMongoFailed();
       return this.fileFallback.deleteWhere(table, where);
     }
   }

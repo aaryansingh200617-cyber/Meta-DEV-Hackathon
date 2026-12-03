@@ -87,6 +87,20 @@ export async function endSession() {
 }
 
 const sbCache = new Map<string, { uid: string; exp: number }>();
+const gUser = globalThis as unknown as { __sjUserCache?: Map<string, { user: User; exp: number }> };
+const userCache = (gUser.__sjUserCache ??= new Map<string, { user: User; exp: number }>());
+
+export function invalidateUserCache(userId: string) {
+  userCache.delete(userId);
+}
+
+async function getUserCached(userId: string): Promise<User | null> {
+  const hit = userCache.get(userId);
+  if (hit && hit.exp > Date.now()) return hit.user;
+  const user = await db().get('users', userId);
+  if (user) userCache.set(userId, { user, exp: Date.now() + 15_000 });
+  return user;
+}
 
 export async function currentUser(): Promise<User | null> {
   const jar = await cookies();
@@ -112,11 +126,11 @@ export async function currentUser(): Promise<User | null> {
         } catch { /* cookies are read-only in server components */ }
       }
     }
-    return userId ? db().get('users', userId) : null;
+    return userId ? getUserCached(userId) : null;
   }
   const payload = readSignedToken<{ uid: string; exp: number }>(jar.get(SESSION_COOKIE)?.value, 'session');
   if (!payload || payload.exp < Date.now()) return null;
-  return db().get('users', payload.uid);
+  return getUserCached(payload.uid);
 }
 
 export async function requireUser(): Promise<User> {

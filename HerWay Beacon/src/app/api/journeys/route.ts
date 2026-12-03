@@ -47,16 +47,21 @@ export const POST = route(async (req) => {
 /** Journey history (summaries only). */
 export const GET = route(async () => {
   const user = await requireUser();
-  await maybeTick();
-  const journeys = await db().find('journeys', { userId: user.id }, { orderBy: 'startedAt', desc: true });
-  const items = await Promise.all(journeys.map(async (j) => {
-    const [relays, checkins] = await Promise.all([db().find('relays', { journeyId: j.id }), db().find('checkins', { journeyId: j.id })]);
+  void maybeTick().catch(() => {});
+  const [journeys, allRelays, allCheckins] = await Promise.all([
+    db().find('journeys', { userId: user.id }, { orderBy: 'startedAt', desc: true }),
+    db().find('relays', { userId: user.id }),
+    db().find('checkins', { userId: user.id }),
+  ]);
+  const items = journeys.map((j) => {
+    const relays = allRelays.filter((r) => r.journeyId === j.id);
+    const checkins = allCheckins.filter((c) => c.journeyId === j.id);
     return {
       id: j.id, status: j.status, mode: j.mode, origin: j.origin.name, destination: j.destination.name, startedAt: j.startedAt, endedAt: j.endedAt,
       endReason: j.endReason, routeLabel: j.route.label, distanceM: j.route.distanceM, simulated: j.route.simulated, purgeAfter: j.purgeAfter,
       sharedWith: j.shared.map((s) => s.name),
       counts: { relays: relays.length, confirmed: checkins.filter((c) => c.status === 'confirmed').length, missed: checkins.filter((c) => c.status === 'missed').length },
     };
-  }));
+  });
   return { journeys: items };
 });

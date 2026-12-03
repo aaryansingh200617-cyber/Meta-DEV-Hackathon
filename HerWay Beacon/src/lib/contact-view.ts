@@ -9,7 +9,7 @@ export interface ShareView {
   checkin: { enabled: boolean; lastConfirmedAt: string | null; awaitingResponse: boolean; missedInARow: number };
   deviation: boolean; accessEndsAt: string; scope: { status: boolean; location: boolean };
   location: { lat: number; lng: number; at: string; accuracy: number | null; simulated: boolean } | null;
-  route: { polyline: LatLngTuple[]; destination: { lat: number; lng: number } } | null;
+  route: { polyline: LatLngTuple[]; destination: { lat: number; lng: number }; safetyTier?: string; safetyLabel?: string } | null;
 }
 export interface EndedView { journeyId: string; origin: string; destination: string; endedAt: string; accessEndedAt: string; reason: string | null }
 export interface RelayView {
@@ -49,7 +49,7 @@ export async function contactDashboard(contact: Contact, traveller: User) {
         scope: { status: true, location: hasLoc },
         // Location and route geometry are only returned while a LOCATION grant is live
         location: hasLoc && j.lastLocation ? { lat: j.lastLocation.lat, lng: j.lastLocation.lng, at: j.lastLocation.at, accuracy: j.lastLocation.accuracy, simulated: j.lastLocation.simulated } : null,
-        route: hasLoc ? { polyline: j.route.polyline, destination: { lat: j.destination.lat, lng: j.destination.lng } } : null,
+        route: hasLoc ? { polyline: j.route.polyline, destination: { lat: j.destination.lat, lng: j.destination.lng }, safetyTier: j.route.safetyTier, safetyLabel: j.route.safetyLabel } : null,
       });
     } else {
       const revokedAt = gs.map((g) => g.revokedAt).filter(Boolean).sort().pop();

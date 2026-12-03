@@ -47,6 +47,22 @@ export function ListSkeleton({ rows = 3 }: { rows?: number }) {
   return <div className="space-y-3" aria-busy="true" aria-label="Loading">{Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-24 w-full" />)}</div>;
 }
 
+export function PageSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading page">
+      <div className="space-y-2">
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="h-4 w-80 max-w-full" />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Skeleton className="h-36 w-full lg:col-span-2" />
+        <Skeleton className="h-36 w-full" />
+      </div>
+      <ListSkeleton rows={3} />
+    </div>
+  );
+}
+
 export function Disclaimer({ className }: { className?: string }) {
   return (
     <p className={cn('rounded-xl bg-surface px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground', className)}>

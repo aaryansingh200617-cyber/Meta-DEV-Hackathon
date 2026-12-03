@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { FieldHint, Input, Label, Select } from '@/components/ui/input';
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from '@/components/common';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/toast';
 import { api, del, errMsg, patch, post } from '@/lib/client/api';
 import { usePoll } from '@/hooks/use-poll';
@@ -180,10 +181,12 @@ function LinkDialog({ contact, onClose }: { contact: ContactDTO | null; onClose:
     <Dialog open={!!contact} onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={`Access link for ${contact?.name ?? ''}`} description="This private link is how they accept, see shared journeys and acknowledge help requests. Share it only with them.">
         {linkLoading ? (
-          /* Proper loading spinner instead of plain "Loading…" */
-          <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden />
-            Loading link…
+          <div className="space-y-3 py-2" aria-busy="true" aria-label="Loading link">
+            <Skeleton className="h-12 w-full" />
+            <div className="flex gap-2">
+              <Skeleton className="h-9 w-28" />
+              <Skeleton className="h-9 w-36" />
+            </div>
           </div>
         ) : url ? (
           <>
